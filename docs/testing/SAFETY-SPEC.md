@@ -178,7 +178,8 @@ confetti, flame, other pyro or lasers running with nobody in control of them.
 `calculateDmx` in `src/main/engine/engine.ts` / `dmxEngine.ts`
 (`test/integration/engineFaults.test.ts`), `AtmosphericsOutputManager`, the
 importers (OFL, QLC+) and the fixture editor for `FixtureType.isLaser` and the
-channel `isLaser` flag, and the quit path in `src/main/main.ts`.
+channel `isLaser` flag, the quit path in `src/main/main.ts`, and the E2E
+renderer-crash and reload scenarios (`test/e2e/live-resilience.spec.ts`).
 
 Known deviations: **BUG-S5** (invalid master goes full), **BUG-U5-12**
 (NaN/Infinity from OSC goes full), **BUG-I1-04** (one fault freezes every

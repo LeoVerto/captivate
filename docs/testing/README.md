@@ -6,12 +6,14 @@ load and save intact, that safety interlocks (blackout, E-STOP, atmospherics)
 hold, and that the app keeps running when inputs misbehave.
 
 Stack: **Vitest 4** (unit + headless integration), **jsdom** + **Testing
-Library** for renderer components, **v8** coverage.
+Library** for renderer components, **v8** coverage. **Playwright `_electron`**
+for end-to-end tests of the built app (`test/e2e/`, under xvfb on Linux).
 
 Related documents:
 
 - [SAFETY-SPEC.md](SAFETY-SPEC.md): show-safety behaviour that tests must enforce.
 - [KNOWN-ISSUES.md](KNOWN-ISSUES.md): bugs found or suspected, with their status.
+- [E2E.md](E2E.md): the Electron end-to-end harness (fixtures, isolation, debugging).
 - [STATUS.md](STATUS.md): per-workstream test counts, coverage highlights, how to run everything.
 - [findings/](findings/): per-workstream bug write-ups (the detail behind KNOWN-ISSUES).
 
@@ -21,12 +23,17 @@ Related documents:
 
 | Command | What it runs |
 | --- | --- |
-| `npm test` | Every project (`unit`, `unit-dom`, `integration`) |
+| `npm test` | Every non-E2E project (`unit`, `unit-dom`, `integration`) |
 | `npm run test:unit` | `unit` + `unit-dom` |
 | `npm run test:integration` | `integration` |
 | `npm run test:watch` | Watch mode, all projects |
 | `npm run test:coverage` | All projects with v8 coverage: `coverage/index.html`, text table, `coverage/coverage-summary.json` |
-| `npm run typecheck:test` | Typecheck tests, fakes and helpers (`tsconfig.test.json`), and `vitest.config.mts` (part of `typecheck:all`) |
+| `npm run typecheck:test` | Typecheck tests, fakes, helpers, `test/e2e` and `playwright.config.ts` (`tsconfig.test.json`), and `vitest.config.mts` (part of `typecheck:all`) |
+| `npm run test:e2e` | Electron E2E (Playwright): builds if the bundles are missing or stale, then `playwright test`. See [E2E.md](E2E.md) |
+| `npm run test:e2e:headless` | Same, inside `xvfb-run` on Linux |
+| `npm run test:e2e:pr` | E2E fast tier only (`--grep @pr`, ~4 min): what CI runs on pull requests |
+| `npm run test:e2e:nightly` | E2E, every tier (`@pr` + `@nightly`: the 15 s autosave-tick variants, long live-resilience tests; the soak runs only with `CAPTIVATE_SOAK_MINUTES` set) |
+| `npm run test:e2e:bugs-plain` | Known-bug E2E tests (`--grep BUG-`) in plain mode (`CAPTIVATE_E2E_BUGS_AS_PLAIN=1`): shows how each one fails today |
 
 Useful one-offs:
 
@@ -39,7 +46,16 @@ npx vitest run --project unit-dom --reporter=verbose --silent=false   # show con
 
 CI (`.github/workflows/build.yml`, job `test`) runs `typecheck:all` and then the
 suite once, via `npm run test:coverage`, on ubuntu-latest, and uploads `coverage/`
-as an artifact (also when tests fail).
+as an artifact (also when tests fail). Job `e2e-linux` builds the app and runs
+the E2E suite under xvfb: `--grep @pr` on pull requests, every test except the
+soak on pushes; it uploads traces and logs when it fails. The nightly workflow
+`.github/workflows/e2e-nightly.yml` runs every tier plus a 30-minute soak,
+uploads that run's results, and then runs the known-bug tests in plain mode
+(informational). Tiers, the `knownBug` helper and the
+`CAPTIVATE_TEST_AUTOSAVE_INTERVAL_MS` seam are described in
+[E2E.md](E2E.md); the scenarios and their results in
+[findings/E1.md](findings/E1.md). Run only one Playwright suite at a time per
+machine.
 
 ### Projects
 
@@ -64,6 +80,7 @@ must run in a specific project.
 src/**/foo.test.ts(x)     unit tests, next to the module they test
 test/
   integration/            multi-module / wire-level tests (*.test.ts)
+  e2e/                    Playwright Electron tests (*.spec.ts), see E2E.md
   fakes/                  stand-ins for Electron and native modules
   helpers/                reusable test utilities
   fixtures/               project/fixture factories and golden-file paths
@@ -406,7 +423,12 @@ When a test proves a bug:
    ```
    (`test.fails` works too.) `it.fails` passes while the bug exists and fails
    once the bug is fixed, which reminds whoever fixed it to flip the test to a
-   normal `it`.
+   normal `it`. **E2E (Playwright):** title the test `BUG-<ID>: …` and call
+   `knownBug('BUG-<ID>', why, /signature/)` at its start; the test then counts
+   as an expected failure only if it fails with that signature, so an
+   unrelated breakage is reported as a real failure. To flip it after a fix,
+   remove the `knownBug` call. `npm run test:e2e:bugs-plain` runs them as
+   plain tests. See [E2E.md](E2E.md).
 2. Add an entry to or update [KNOWN-ISSUES.md](KNOWN-ISSUES.md): the ID, a
    one-line description, the status `confirmed-by-test`, file refs and the test
    location.
@@ -415,7 +437,7 @@ When a test proves a bug:
    sets the status to `fixed`.
 4. New bugs get the next free ID in their category: `S` safety, `D` data loss,
    `W` wrong output, `C` crash/hang, `E` environment/build. Workstreams may
-   file `BUG-<WS>-NN` instead (for example `BUG-U3-05`).
+   file `BUG-<WS>-NN` instead (for example `BUG-E1-02`).
 
 Keep an `it.fails` test narrow. It must fail **only** because of the bug. A typo
 in the test would also make an `it.fails` test "pass", so first run it once as a

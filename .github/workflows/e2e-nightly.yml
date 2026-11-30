@@ -1,0 +1,99 @@
+# Nightly Electron E2E: every tier (@pr + @nightly), a soak, and a
+# plain-mode run that shows how each known bug fails today.
+# See docs/testing/E2E.md.
+name: E2E nightly
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e-nightly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+      - name: Checkout submodules
+        run: git submodule update --init --recursive
+      - name: Pull Git LFS
+        run: git lfs pull
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            libasound2-dev \
+            libx11-dev \
+            libgl1-mesa-dev \
+            libglu1-mesa-dev \
+            libudev-dev \
+            libusb-1.0-0-dev \
+            pkg-config \
+            build-essential \
+            xvfb
+      - name: Install Node.js and NPM
+        uses: actions/setup-node@v4
+        with:
+          node-version: 25.9.0
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: npm install
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm install
+      # Electron's runtime libraries (nss, gbm, gtk, ...); install-deps calls
+      # sudo apt-get itself. No browser download:
+      # Electron is the browser.
+      - name: Install Electron runtime libraries
+        run: npx playwright install-deps chromium
+      - name: Build app bundles
+        run: npm run build
+      - name: E2E tests (all tiers + 30-minute soak)
+        env:
+          CAPTIVATE_SOAK_MINUTES: '30'
+        run: xvfb-run -a -s "-screen 0 1920x1080x24" npx playwright test
+      # Upload the main run's evidence before the plain-mode run: its global
+      # setup deletes .tmp-e2e/runs (the failed tests' sandboxes), and a second
+      # run would overwrite the HTML report.
+      - name: Upload main-run traces, logs, report and the soak report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-nightly-results
+          path: |
+            .tmp-e2e/results/
+            .tmp-e2e/report/
+            .tmp-e2e/runs/
+          include-hidden-files: true
+          if-no-files-found: warn
+      # Informational: every known-bug test should fail here with its own
+      # signature. Own output dir, list + JSON reporters only (no HTML report),
+      # and no retries (each of these fails on purpose).
+      - name: Known bugs in plain mode (informational)
+        if: always()
+        continue-on-error: true
+        env:
+          CAPTIVATE_E2E_BUGS_AS_PLAIN: '1'
+          PLAYWRIGHT_JSON_OUTPUT_NAME: .tmp-e2e/plain/report.json
+        run: >-
+          xvfb-run -a -s "-screen 0 1920x1080x24" npx playwright test --grep BUG-
+          --retries 0 --reporter=list,json --output .tmp-e2e/plain/results
+      - name: Upload plain-mode results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-nightly-plain-mode
+          path: |
+            .tmp-e2e/plain/
+            .tmp-e2e/runs/
+          include-hidden-files: true
+          if-no-files-found: warn

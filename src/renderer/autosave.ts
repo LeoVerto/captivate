@@ -36,6 +36,37 @@ const AUTOSAVE_SCHEMA = 'captivate.autosave'
 const AUTOSAVE_VERSION = 4
 const MIN_SUPPORTED_AUTOSAVE_VERSION = 3
 const FILE_AUTOSAVE_INTERVAL_MS = 15000
+/** Lower bound for the test-only override, so a typo cannot hammer the disk. */
+const MIN_TEST_FILE_AUTOSAVE_INTERVAL_MS = 200
+
+let testIntervalOverrideLogged = false
+
+/**
+ * The file-autosave interval: 15 s, unless the E2E harness launched the app
+ * with CAPTIVATE_TEST_AUTOSAVE_INTERVAL_MS (exposed by the preload only when
+ * that variable is set). Logged once when the override is active.
+ */
+function fileAutosaveIntervalMs(): number {
+  const override =
+    typeof window !== 'undefined'
+      ? (window as Window & { captivateTestAutosaveIntervalMs?: unknown })
+          .captivateTestAutosaveIntervalMs
+      : undefined
+  if (typeof override !== 'number' || !Number.isFinite(override)) {
+    return FILE_AUTOSAVE_INTERVAL_MS
+  }
+  const intervalMs = Math.max(MIN_TEST_FILE_AUTOSAVE_INTERVAL_MS, override)
+  if (!testIntervalOverrideLogged) {
+    testIntervalOverrideLogged = true
+    logProjectPersistence({
+      phase: 'autosave_test_interval_override',
+      level: 'warn',
+      message: `File autosave interval overridden for testing: ${intervalMs} ms (CAPTIVATE_TEST_AUTOSAVE_INTERVAL_MS)`,
+      extra: { intervalMs },
+    })
+  }
+  return intervalMs
+}
 
 interface VersionedAutoSaveState {
   schema: string
@@ -103,7 +134,7 @@ function startFileAutosave() {
   autoSavedVal?.pausePeriodicWrites()
   fileAutosaveTimer = setInterval(() => {
     void flushFileAutosave()
-  }, FILE_AUTOSAVE_INTERVAL_MS)
+  }, fileAutosaveIntervalMs())
 }
 
 function stopFileAutosave() {

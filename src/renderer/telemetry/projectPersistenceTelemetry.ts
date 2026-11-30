@@ -19,6 +19,7 @@ export type ProjectPersistencePhase =
   | 'autosave_write'
   | 'autosave_write_failed'
   | 'autosave_flush'
+  | 'autosave_test_interval_override'
   | 'quit_save_complete'
   | 'quit_save_failed'
   | 'quit_save_flush'

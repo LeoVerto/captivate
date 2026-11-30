@@ -77,6 +77,79 @@ jobs:
           path: coverage/
           if-no-files-found: warn
 
+  # Electron E2E (Playwright _electron, test/e2e/**) under xvfb. Independent of
+  # the packaging matrix; `release` does not depend on it. See docs/testing/E2E.md.
+  e2e-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+      - name: Checkout submodules
+        run: git submodule update --init --recursive
+      - name: Pull Git LFS
+        run: git lfs pull
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            libasound2-dev \
+            libx11-dev \
+            libgl1-mesa-dev \
+            libglu1-mesa-dev \
+            libudev-dev \
+            libusb-1.0-0-dev \
+            pkg-config \
+            build-essential \
+            xvfb
+      - name: Install Node.js and NPM
+        uses: actions/setup-node@v4
+        with:
+          node-version: 25.9.0
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: npm install
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm install
+      # Electron's runtime libraries (nss, gbm, gtk, ...); install-deps calls
+      # sudo apt-get itself. No browser download:
+      # Electron is the browser.
+      - name: Install Electron runtime libraries
+        run: npx playwright install-deps chromium
+      - name: Build app bundles
+        run: npm run build
+      # Pull requests run the @pr tier (~3 min); pushes run everything except
+      # the soak (it needs CAPTIVATE_SOAK_MINUTES). The nightly workflow
+      # (e2e-nightly.yml) adds the soak and a plain-mode known-bug run.
+      - name: E2E tests
+        env:
+          E2E_GREP: ${{ github.event_name == 'pull_request' && '@pr' || '' }}
+        run: |
+          if [ -n "$E2E_GREP" ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" npx playwright test --grep "$E2E_GREP"
+          else
+            xvfb-run -a -s "-screen 0 1920x1080x24" npx playwright test
+          fi
+      - name: Upload E2E traces and logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          # results: traces, screenshots, attachments; report: HTML report;
+          # runs: sandboxes (user data, telemetry NDJSON) of failed tests.
+          path: |
+            .tmp-e2e/results/
+            .tmp-e2e/report/
+            .tmp-e2e/runs/
+          include-hidden-files: true
+          if-no-files-found: warn
+
   build:
     runs-on: ${{ matrix.os }}
 

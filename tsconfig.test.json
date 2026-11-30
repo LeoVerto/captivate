@@ -1,6 +1,6 @@
 {
-  // Typechecks test code: colocated src/**/*.test.ts(x) and test/** (fakes,
-  // helpers, fixtures, integration). Same module
+  // Typechecks test code: colocated src/**/*.test.ts(x), test/** (fakes,
+  // helpers, fixtures, integration, e2e) and playwright.config.ts. Same module
   // settings as tsconfig.json so src/ files pulled in through imports are
   // checked exactly like production.
   // Run via `npm run typecheck:test` (part of `npm run typecheck:all`).
@@ -26,7 +26,9 @@
     // include); tests need no triple-slash reference.
     "assets/assets.d.ts",
     "test/**/*.ts",
-    "test/**/*.tsx"
+    "test/**/*.tsx",
+    // Playwright E2E config (test/e2e/** is covered by the globs above).
+    "playwright.config.ts"
   ],
   "exclude": ["node_modules", "src/node_modules", "coverage"]
 }

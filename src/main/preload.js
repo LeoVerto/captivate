@@ -5,6 +5,21 @@ const screenshotMode =
 
 contextBridge.exposeInMainWorld('captivateScreenshotMode', screenshotMode)
 
+// Test-only: shorter file-autosave interval for E2E (renderer/autosave.ts).
+// Not exposed at all unless CAPTIVATE_TEST_AUTOSAVE_INTERVAL_MS is set.
+const testAutosaveIntervalMs = Number(
+  process.env.CAPTIVATE_TEST_AUTOSAVE_INTERVAL_MS
+)
+if (
+  Number.isFinite(testAutosaveIntervalMs) &&
+  testAutosaveIntervalMs > 0
+) {
+  contextBridge.exposeInMainWorld(
+    'captivateTestAutosaveIntervalMs',
+    testAutosaveIntervalMs
+  )
+}
+
 contextBridge.exposeInMainWorld('electron', {
   ipcRenderer: {
     myPing() {
