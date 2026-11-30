@@ -208,6 +208,21 @@ describe('autoSave(): periodic localStorage snapshots', () => {
     expect(c.store.getState().control.present.master).toBe(0.42)
     c.autosave.stopAutoSave()
   })
+
+  // Two timestamps defeat AutoSavedVal's dedupe: its own `dateStamp` and the
+  // envelope's `savedAt` (createVersionedAutoSaveState). An idle session (no
+  // project file, so session snapshots are on) rewrites the whole state every
+  // 5 s and the history slots fill with copies of the same state.
+  it.fails('BUG-U7-08: an idle session does not rewrite the session snapshot every 5 s', async () => {
+    const b = await boot()
+    b.autosave.autoSave(b.store)
+    b.store.dispatch(b.control.setMaster(0.42))
+    vi.advanceTimersByTime(5000)
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    vi.advanceTimersByTime(3 * 5000)
+    expect(setItem.mock.calls.filter(([k]) => k === AUTOSAVE_KEY)).toHaveLength(0)
+    b.autosave.stopAutoSave()
+  })
 })
 
 describe('getSaveSlots', () => {
@@ -590,6 +605,39 @@ describe('flushAutoSaveForQuit', () => {
     expect(result).toBeNull()
     await vi.advanceTimersByTimeAsync(1)
     expect(result).toBe('timeout')
+  })
+
+  // writeWorkspaceFilesSilent waits at most 3 s for an in-flight autosave
+  // write, then returns without writing and without an error, so the quit
+  // flush reports 'ok' and the app quits believing the edit was saved.
+  it.fails('BUG-U7-06: with an autosave write stuck in flight, the quit flush does not report "ok"', async () => {
+    const b = await boot()
+    b.autosave.autoSave(b.store)
+    adoptLastProject(b)
+    userEdit(b, 0.3)
+    disk.hangWrites()
+    await vi.advanceTimersByTimeAsync(15_000) // the tick's write starts and never finishes
+    userEdit(b, 0.8)
+    let result: string | null = null
+    void b.autosave.flushAutoSaveForQuit().then((r) => (result = r))
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(disk.writes, 'nothing ever reached the disk').toHaveLength(0)
+    expect(result).not.toBeNull()
+    expect(result).not.toBe('ok')
+    b.autosave.stopAutoSave()
+  })
+
+  it('control: with no autosave write in flight, a hanging quit write still reports "timeout"', async () => {
+    const b = await boot()
+    b.autosave.autoSave(b.store)
+    adoptLastProject(b)
+    userEdit(b, 0.8)
+    disk.hangWrites()
+    let result: string | null = null
+    void b.autosave.flushAutoSaveForQuit().then((r) => (result = r))
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(result).toBe('timeout')
+    b.autosave.stopAutoSave()
   })
 
   it('honours a custom timeout', async () => {

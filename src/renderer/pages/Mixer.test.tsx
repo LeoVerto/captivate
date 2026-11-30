@@ -4,7 +4,7 @@
  * it is set, clear them all on the universe, and move between universes
  * without overrides leaking from one universe into another.
  */
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, within } from '@testing-library/react'
 import { renderWithProviders } from 'test/helpers/renderWithProviders'
 import {
@@ -16,7 +16,7 @@ import {
   pointerUp,
 } from 'test/helpers/rendererDom'
 import { storeFromProjectSave } from 'test/helpers/projectState'
-import { buildDemoProject } from 'test/fixtures/buildDemoProject'
+import { buildDemoProject, DEMO_FIXTURE_IDS } from 'test/fixtures/buildDemoProject'
 import Mixer from './Mixer'
 import { resetUniverse, type ReduxStore } from '../redux/store'
 import { setUniverseCount } from '../redux/controlSlice'
@@ -235,5 +235,48 @@ describe('Mixer: channel list', () => {
     for (const channel of Object.values(demo.channels)) {
       expect(screen.getAllByText(String(channel)).length).toBeGreaterThan(0)
     }
+  })
+})
+
+/**
+ * The fixture library (.cfx) is a separate file from the project (.cap), and
+ * `fixState` keeps a patched fixture whose type is not in the library. The
+ * engine and the other pages skip such a fixture (`buildAssignedChannelIndices`
+ * here, `ParamsControl`); each fader's selector indexes
+ * `fixtureTypesByID[f.type]` unguarded.
+ */
+describe('Mixer: a patched fixture whose type is missing (BUG-U8-03)', () => {
+  function storeWithMissingCycType(): ReduxStore {
+    const save = structuredClone(demo.projectSave)
+    const dmx = save.state.dmx
+    if (!dmx) throw new Error('demo save has no dmx section')
+    const cyc = dmx.universe.find((f) => f.id === DEMO_FIXTURE_IDS.cyc)
+    if (!cyc) throw new Error('demo has no cyc fixture')
+    dmx.fixtureTypes = dmx.fixtureTypes.filter((id) => id !== cyc.type)
+    delete dmx.fixtureTypesByID[cyc.type]
+    const store = storeFromProjectSave(save)
+    const loaded = store.getState().dmx.present
+    // Precondition: the load kept the fixture and its type is gone.
+    expect(loaded.universe.some((f) => f.id === DEMO_FIXTURE_IDS.cyc)).toBe(true)
+    expect(loaded.fixtureTypesByID[cyc.type]).toBeUndefined()
+    return store
+  }
+
+  function renderQuietly(store: ReduxStore) {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const cancel = (ev: ErrorEvent) => ev.preventDefault()
+    window.addEventListener('error', cancel)
+    try {
+      return renderWithProviders(<Mixer hideStatusBar />, { store })
+    } finally {
+      window.removeEventListener('error', cancel)
+      spy.mockRestore()
+    }
+  }
+
+  it.fails('BUG-U8-03: renders the faders of the other fixtures instead of throwing', () => {
+    const store = storeWithMissingCycType()
+    expect(() => renderQuietly(store)).not.toThrow()
+    expect(screen.getAllByRole('slider').length).toBeGreaterThan(0)
   })
 })

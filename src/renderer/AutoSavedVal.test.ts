@@ -117,6 +117,19 @@ describe('AutoSavedVal basic persistence', () => {
     v.stop()
   })
 
+  // writeLatest skips the write when the serialised snapshot equals the last
+  // one (`lastSerializedSnapshot`), but the string it compares embeds
+  // `dateStamp: Date.now()`, so two ticks never match: an idle session
+  // rewrites slot 0 every 5 s and rotates identical states through the ring.
+  it.fails('BUG-U7-08: an unchanged state is not rewritten to slot 0 on every tick', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem')
+    const v = make(() => ({ unchanged: true }))
+    tick(4)
+    const slot0Writes = setItem.mock.calls.filter(([k]) => k === key(0)).length
+    expect(slot0Writes).toBe(1)
+    v.stop()
+  })
+
   it('uses requestIdleCallback when available', () => {
     const ric = vi.fn((cb: () => void, _options?: unknown) => cb())
     vi.stubGlobal('requestIdleCallback', ric)

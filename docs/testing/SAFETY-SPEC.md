@@ -193,16 +193,45 @@ final frame on quit).
 ## General output invariants
 
 These follow from the existing design (`docs/atmospherics.md`) and hold at all
-times.
+times, whether the transport is playing or stopped.
 
-- Blackout forces every output byte of every universe to 0 while it is on, after
-  all post-processing (`finalizeDmxUniverses`).
+- Blackout darkens every light output while it is on:
+  - every output byte of every DMX universe is 0, after all post-processing
+    (`finalizeDmxUniverses`), atmospherics channels included;
+  - every WLED output is sent black: the realtime pixel stream carries black
+    pixels and PWM segments are set to colour 0.
+
+  Outputs keep sending while blackout is on. A device that holds its last
+  frame on signal loss (WLED holds a realtime frame for its timeout) must not
+  be left on a lit frame.
 - Unpatched DMX addresses are always 0.
 - Every byte on the wire is an integer in 0..255. The buffer layer writes any
   non-finite value that reaches it as 0. That is a last-resort guard; for light
   channels, SAFE-4's hold-last-good-value rule applies before the buffer.
 - Atmospherics output requires `enabled && armed && !emergencyStop`. Engaging
   E-STOP stops atmospherics output on the next frame.
+- The atmospherics interlocks (`enabled`, `armed`, E-STOP, `allowPyro`) are
+  evaluated on every output frame, also while the transport is stopped. A
+  stopped transport freezes the light scene, not the safety logic: the
+  atmospherics manager runs as when playing. Latches hold, manual triggers and
+  manual levels work, E-STOP unlatches and is reflected in the published status
+  at once, and nothing pressed while stopped is queued to fire on play.
+- A stopped transport freezes the scene on its last playing frame. The
+  synthetic strobe freezes with it: strobe-masked channels hold whichever half
+  of the strobe cycle they were on when the transport stopped.
+
+**Test hooks.** `finalizeDmxUniverses` and `calculateDmx`
+(`src/main/engine/dmxEngine.ts`), the realtime tick and
+`recomputeFrozenTransportDmx` in `src/main/engine/engine.ts`, the WLED tick in
+`src/main/engine/wled/wled_manager.ts`, and `AtmosphericsOutputManager`.
+Wire-level tests: `test/integration/engineAtmos.test.ts`,
+`test/integration/devices/wledOutput.test.ts`,
+`test/integration/engineWire.test.ts`.
+
+Known deviations: **BUG-U9-01** (blackout does not reach WLED), **BUG-U9-02**
+(atmospherics written after the blackout zeroing when the active scene id is
+dangling), **BUG-U9-03** (the atmospherics manager is not evaluated while the
+transport is stopped).
 
 ## Outside software control
 

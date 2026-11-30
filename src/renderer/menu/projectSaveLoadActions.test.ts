@@ -10,6 +10,9 @@ import { store, resetState, applySave } from 'renderer/redux/store'
 import defaultState from 'renderer/redux/defaultState'
 import { autoSave, stopAutoSave, setFileAutosaveEnabled } from 'renderer/autosave'
 import { setProjectWorkspace } from 'renderer/redux/guiSlice'
+import { setActiveSceneName } from 'renderer/redux/controlSlice'
+import { preloadBridge } from 'test/fakes/preloadBridge'
+import ipcChannels from 'shared/ipc_channels'
 import { getSaveConfig, parseVersionedProjectSave } from 'shared/save'
 import { parseFixtureLibrary } from 'shared/fixtureLibrary'
 import {
@@ -114,6 +117,68 @@ describe('saveProject', () => {
     // save_file (dialog) succeeds in the fake, the pipeline write fails
     await expect(saveProject({ saveAs: true, silent: true })).rejects.toThrow(/EIO/)
     expect(store.getState().gui.projectWorkspace.projectFilePath).toBeNull()
+  })
+})
+
+describe('saveProject while a file-autosave write is in flight', () => {
+  /**
+   * Replace the disk's write handler with one that holds the next write to
+   * `holdPath` until `release()`. A write lands (is committed) when its IPC
+   * call completes, which models last-writer-wins on the real file.
+   */
+  function holdNextWriteTo(holdPath: string) {
+    let releaseHeld: (() => void) | null = null
+    let holding = true
+    preloadBridge.handle(ipcChannels.write_text_file, async (filePath: string, data: string) => {
+      const commit = () => {
+        disk.writes.push({ path: filePath, data })
+        disk.files.set(filePath, data)
+        return filePath
+      }
+      if (holding && filePath === holdPath) {
+        holding = false
+        return new Promise<string>((resolve) => {
+          releaseHeld = () => resolve(commit())
+        })
+      }
+      return commit()
+    })
+    return {
+      get held() {
+        return releaseHeld !== null
+      },
+      release: () => releaseHeld?.(),
+    }
+  }
+
+  const sceneName = (file: string) => {
+    const save = parseVersionedProjectSave(JSON.parse(disk.files.get(file)!)).save!
+    return save.light!.byId[save.light!.active]!.name
+  }
+
+  // Manual Save calls writeProjectToPath directly; only autosave and the quit
+  // flush take `fileAutosaveWriteInFlight`. The tick's older serialisation
+  // completes after the manual save and is what stays on disk.
+  it.fails('BUG-U7-07: after File > Save and every pending write has settled, the .cap holds the saved state', async () => {
+    loadDemo()
+    store.dispatch(setProjectWorkspace({ projectFilePath: '/shows/a.cap', fixtureLibraryFilePath: '/shows/a.cfx' }))
+    setFileAutosaveEnabled(true, '/shows/a.cap', '/shows/a.cfx')
+    store.dispatch(setActiveSceneName({ sceneType: 'light', val: 'Older' }))
+    const gate = holdNextWriteTo('/shows/a.cap')
+    try {
+      await vi.advanceTimersByTimeAsync(15_000) // the autosave tick starts writing "Older"
+      expect(gate.held).toBe(true)
+      store.dispatch(setActiveSceneName({ sceneType: 'light', val: 'Saved' }))
+      // Not awaited before the release: a fix may make Save wait for the tick.
+      const saving = saveProject({ silent: true })
+      await vi.advanceTimersByTimeAsync(50)
+      gate.release()
+      await saving
+    } finally {
+      gate.release()
+    }
+    await vi.advanceTimersByTimeAsync(1)
+    expect(sceneName('/shows/a.cap'), 'scene name on disk once all writes settled').toBe('Saved')
   })
 })
 

@@ -25,6 +25,14 @@
  *    late"), involuntary context switches and the load average. Read it with
  *    `globalThis.__e2eStallProbe.take()` from `app.evaluate`. Timestamps are
  *    epoch ms (`performance.timeOrigin + performance.now()`).
+ *
+ * 4. Startup fault injection. CAPTIVATE_E2E_FAULT=menu-build makes the first
+ *    `Menu.buildFromTemplate` call made by the app bundle throw (Electron's
+ *    own default-menu call on 'ready' is let through). `createWindow()` in
+ *    main.ts builds the application menu after the window and the engine
+ *    exist but before it registers its own IPC handlers, so this exercises a
+ *    failure part-way through window creation (BUG-U7-04). Unset: nothing is
+ *    patched.
  */
 'use strict'
 
@@ -216,5 +224,20 @@ if (String(process.env.CAPTIVATE_E2E_STALL_PROBE || '') === '1') {
       lastTakeAt = t
       return out
     },
+  }
+}
+
+if (String(process.env.CAPTIVATE_E2E_FAULT || '') === 'menu-build') {
+  const { Menu } = require('electron')
+  const originalBuild = Menu.buildFromTemplate
+  let thrown = false
+  Menu.buildFromTemplate = function faultyBuildFromTemplate(...args) {
+    // Only the app's own call (dist/main/main.js), not Electron's default menu on 'ready'.
+    const fromApp = /[\\/]dist[\\/]main[\\/]main\.js/.test(String(new Error().stack))
+    if (!thrown && fromApp) {
+      thrown = true
+      throw new Error('[e2e fault] Menu.buildFromTemplate failed (CAPTIVATE_E2E_FAULT=menu-build)')
+    }
+    return originalBuild.apply(this, args)
   }
 }

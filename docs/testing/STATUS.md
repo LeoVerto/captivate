@@ -23,37 +23,41 @@ use these area codes:
 | I3 | Remote-control server: auth, authorisation, HTTP, robustness, manager, client |
 | E0 | Playwright `_electron` harness: boot, demo load, Art-Net output, isolation, known bugs |
 | E1 | Show-critical E2E: data safety, live resilience, the safety spec on the wire, soak |
+| U7 | Main process, quit paths and persistence: menu Quit, preload allow-list, window creation and navigation, autosave and save ordering, session snapshots, fixture library on quit, file IPC, detached windows (Vitest and E2E) |
+| U8 | Renderer UI state and render cost: One-Shots edit target, error containment, Mixer, Modulation page and scene-row re-renders, DMX undo of atmospherics fixtures |
+| U9 | Engine output paths: WLED under blackout and faults, atmospherics in the realtime pipeline (blackout, stopped transport, merge), Open DMX refresh rate, DMX compute-loop work, movers in two splits |
 
 ## Vitest (unit, unit-dom, integration)
 
-One full run (`npm test`): **148 files, 3241 tests: 2847 pass,
-388 expected failures (`it.fails`), 6 todo, 0 failed** (about 3 min on one
+One full run (`npm test`): **164 files, 3311 tests: 2873 pass,
+432 expected failures (`it.fails`), 6 todo, 0 failed** (about 3.5 min on one
 Linux machine). The same counts come out with
-`--sequence.shuffle` with seeds 29 and 41.
+`--sequence.shuffle` (seed 29).
 
 **By layer** (Vitest project):
 
 | Layer | Files | Tests | Pass | Expected fail | Todo |
 | --- | --- | --- | --- | --- | --- |
-| `unit` (node: `src/shared`, `src/main`, `src/math`) | 81 | 2224 | 2023 | 201 | 0 |
-| `unit-dom` (jsdom: `src/renderer`, `src/remote`, `src/visualizer`) | 45 | 710 | 597 | 113 | 0 |
-| `integration` (node: `test/integration`) | 22 | 307 | 227 | 74 | 6 |
-| **Total** | **148** | **3241** | **2847** | **388** | **6** |
+| `unit` (node: `src/shared`, `src/main`, `src/math`) | 88 | 2248 | 2033 | 215 | 0 |
+| `unit-dom` (jsdom: `src/renderer`, `src/remote`, `src/visualizer`) | 52 | 747 | 611 | 136 | 0 |
+| `integration` (node: `test/integration`) | 24 | 316 | 229 | 81 | 6 |
+| **Total** | **164** | **3311** | **2873** | **432** | **6** |
 
 The 6 todos in `remoteControlClient.test.ts` are the test targets for P12
 (remote session tokens, see KNOWN-ISSUES.md).
 
 ## E2E (Playwright `_electron`, built app, xvfb)
 
-The suite has 9 spec files with **41 tests**: E0 has 10 tests in 5 specs and
-E1 has 31 in 4. Of these, **28 are known-bug tests**. A known-bug test uses
+The suite has 10 spec files with **46 tests**: E0 has 10 tests in 5 specs,
+E1 has 31 in 4, and U7 has 5 in `windows-and-quit.spec.ts`. Of these,
+**33 are known-bug tests**. A known-bug test uses
 `knownBug`, which expects it to fail with its bug's signature. One more test
 is the soak, which is skipped unless `CAPTIVATE_SOAK_MINUTES` is set.
 
 | Tier | Tests | Known-bug | Run by | Time (1 worker) |
 | --- | --- | --- | --- | --- |
-| `@pr` | 30 | 20 | `npm run test:e2e:pr`; CI `e2e-linux` on pull requests | about 4 min (3.4 min in the latest run) |
-| `@nightly` | 11 (15 s autosave-tick variants, D4, S2 restart, crash continuity, operator latency, soak) | 8 | `npm run test:e2e:nightly` (all tiers); CI pushes (all but the soak) and `e2e-nightly.yml` (adds a 30-min soak and a plain-mode run) | about 7-8 min for the full suite without the soak |
+| `@pr` | 33 | 23 | `npm run test:e2e:pr`; CI `e2e-linux` on pull requests | about 4 min (3.6 min in the latest run) |
+| `@nightly` | 13 (15 s autosave-tick variants, D4, S2 restart, crash continuity, operator latency, detached windows, soak) | 10 | `npm run test:e2e:nightly` (all tiers); CI pushes (all but the soak) and `e2e-nightly.yml` (adds a 30-min soak and a plain-mode run) | about 7-8 min for the full suite without the soak |
 
 Known-bug tests per KNOWN-ISSUES row:
 
@@ -63,8 +67,9 @@ Known-bug tests per KNOWN-ISSUES row:
 | D1 (missing, corrupt and stale slot, in both tick modes) | 6 |
 | W5, U2-12, D5, C10 (as E1-01), E1-02, E1-03 | 1 each |
 | E0-01..04 | 1 each (4) |
+| U7-02, U7-04, U7-05, U7-10, U7-13 | 1 each (5) |
 
-In plain mode (`npm run test:e2e:bugs-plain`) all 28 fail with their own
+In plain mode (`npm run test:e2e:bugs-plain`) all 33 fail with their own
 signature. A 5-minute soak passed: 13 398 frames, a maximum Art-Net gap of
 47.3 ms and no stall over 100 ms. The renderer working set grew by
 11.8 MB/min. That rate has not been calibrated yet (see the
@@ -81,8 +86,8 @@ what goes on the wire (`dmxEngine.ts`, `dmxUtil.ts`, `groupIntensity.ts`,
 
 ## Bug tally
 
-[KNOWN-ISSUES.md](KNOWN-ISSUES.md#summary) has the current counts (161
-canonical rows at the time of writing: 9 critical and 28 high). Each `it.fails`
+[KNOWN-ISSUES.md](KNOWN-ISSUES.md#summary) has the current counts (188
+canonical rows at the time of writing: 9 critical and 35 high). Each `it.fails`
 test names its bug ID (`grep -rn "it.fails('BUG-" src test`), and so does each
 E2E known-bug test (`grep -rn "knownBug('BUG-" test/e2e`).
 

@@ -40,7 +40,8 @@ npx playwright show-report .tmp-e2e/report       # HTML report of the last run
   starts its own Electron, so keep this low on shared machines.
 - **Retries.** 0 locally, 1 in CI (`CI` set), with `failOnFlakyTests`: a
   test that passes only on retry still fails the run. The E1 specs
-  (`data-safety`, `live-resilience`, `safety`) set `retries: 0`.
+  (`data-safety`, `live-resilience`, `safety`) and `windows-and-quit` set
+  `retries: 0`.
 - **Tiers.** Tag a test `@pr` (fast, deterministic, run on every pull request
   by the `e2e-linux` CI job) or `@nightly` (slow: real 15 s autosave interval,
   long resilience variants, soak; `.github/workflows/e2e-nightly.yml`). The
@@ -101,7 +102,10 @@ artifact `e2e-nightly-plain-mode`).
    shipped. It tees main-process output to `main-process.log`, and when
    RtMidi cannot initialise (no ALSA sequencer, BUG-E0-01) it substitutes a
    portless MIDI stub. Where a sequencer exists the real RtMidi is used.
-   Disable the stub with `test.use({ midiFallback: false })`.
+   Disable the stub with `test.use({ midiFallback: false })`. With
+   `CAPTIVATE_E2E_FAULT=menu-build` it makes the app's first
+   `Menu.buildFromTemplate` call throw, a startup fault part-way through
+   window creation (BUG-U7-04); unset, nothing is patched.
 4. **`mainWindow`**: the primary window (the one without `?page=`), returned
    once the harness is ready, React has rendered and the startup autosave
    restore has finished (`autosave_restore_complete|failed` in telemetry). A

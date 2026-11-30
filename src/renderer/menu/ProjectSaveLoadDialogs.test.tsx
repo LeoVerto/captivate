@@ -186,6 +186,23 @@ describe('applyProjectLoad', () => {
     expect(onDisk.state.light.ids).toEqual(state.light!.ids)
   })
 
+  // applyProjectLoad ends in flushAutoSave(), which clears the fingerprint and
+  // writes the opened file at once: a v6 file is rewritten as v7 (plus
+  // whatever load normalised or dropped, cf. BUG-D5) before the user changed
+  // anything, and the original bytes are not kept anywhere. Either fix
+  // satisfies this test: leave the file alone until there is an edit, or keep
+  // a backup copy of the original first.
+  it.fails('BUG-U7-09: opening an older-format project without editing it keeps the original bytes (in place or as a backup)', async () => {
+    const original = JSON.stringify({ ...demo().projectSave, version: 6 }, null, 2)
+    disk.files.set('/shows/old.cap', original)
+    autoSave(store)
+    const state = parseProjectSaveOrThrow(JSON.parse(original))
+    applyProjectLoad({ state, config: getSaveConfig(state), filePath: '/shows/old.cap' })
+    await vi.advanceTimersByTimeAsync(60_000)
+    const keptSomewhere = [...disk.files.values()].includes(original)
+    expect(keptSomewhere, 'original v6 bytes still on disk').toBe(true)
+  })
+
   // The loaded file becomes the autosave target. After a selective load the
   // in-memory state is a mix of the file and the previous session, and the next
   // autosave (15 s, or immediately via flushAutoSave) writes that mix over the
