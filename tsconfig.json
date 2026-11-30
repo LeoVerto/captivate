@@ -10,6 +10,9 @@
     "pretty": true,
     "sourceMap": true,
     "baseUrl": "./src",
+    "paths": {
+      "test/*": ["../test/*"]
+    },
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noImplicitReturns": true,
@@ -22,5 +25,15 @@
     "outDir": "release/app/dist",
     "skipLibCheck": true
   },
-  "exclude": ["test", "release/build", "release/app/dist", ".erb/dll", "scripts"]
+  "exclude": [
+    "test",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "release/build",
+    "release/app/dist",
+    ".erb/dll",
+    "scripts",
+    "vitest.config.mts",
+    "coverage"
+  ]
 }

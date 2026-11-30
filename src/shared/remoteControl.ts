@@ -68,7 +68,7 @@ export type RemoteServerMessage =
   | { type: 'status'; status: RemoteControlRuntimeStatus }
   | { type: 'pong' }
 
-const LOCAL_ONLY_ACTION_TYPES = new Set<string>([
+export const LOCAL_ONLY_ACTION_TYPES: ReadonlySet<string> = new Set<string>([
   'gui/setActivePage',
   'gui/setConnectionsMenu',
   'gui/setMidi',
@@ -101,13 +101,13 @@ const LOCAL_ONLY_ACTION_TYPES = new Set<string>([
   'apply-save',
 ])
 
-const SHARED_GUI_ACTION_TYPES = new Set<string>([
+export const SHARED_GUI_ACTION_TYPES: ReadonlySet<string> = new Set<string>([
   'gui/setBlackout',
   'gui/setFxtrDepthOn',
   'gui/fireAtmosManualTrigger',
 ])
 
-const SHARED_MIXER_ACTION_TYPES = new Set<string>([
+export const SHARED_MIXER_ACTION_TYPES: ReadonlySet<string> = new Set<string>([
   'mixer/setPageIndex',
   'mixer/setChannelsPerPage',
   'mixer/setActiveMixerUniverse',
@@ -116,7 +116,7 @@ const SHARED_MIXER_ACTION_TYPES = new Set<string>([
   'mixer/setMixerShowAllChannels',
 ])
 
-const ALLOWED_USER_COMMANDS = new Set<UserCommand['type']>([
+export const ALLOWED_USER_COMMANDS: ReadonlySet<UserCommand['type']> = new Set<UserCommand['type']>([
   'SetLinkEnabled',
   'IncrementTempo',
   'EnableStartStopSync',

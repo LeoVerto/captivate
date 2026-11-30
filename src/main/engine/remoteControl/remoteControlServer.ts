@@ -25,6 +25,17 @@ export type RemoteControlBridge = {
   getControlState: () => CleanReduxState | null
 }
 
+/**
+ * Test seam: where the server binds and what it serves. Production passes
+ * nothing and gets the defaults (all interfaces, the built remote UI).
+ */
+export type RemoteControlServerOptions = {
+  /** Listen address. Default `0.0.0.0` (LAN). */
+  host?: string
+  /** Directory served over HTTP. Default: resolveStaticRoot(). */
+  staticRoot?: string
+}
+
 type Client = {
   socket: WebSocket
   authenticated: boolean
@@ -78,17 +89,23 @@ export class RemoteControlServer {
   private settings: RemoteControlSettings
   private bridge: RemoteControlBridge
   private staticRoot: string
+  private readonly host: string
   private lastError: string | undefined
   private lastTimeStateSentMs = 0
   private readonly timeStateMinIntervalMs = 33
 
-  constructor(settings: RemoteControlSettings, bridge: RemoteControlBridge) {
+  constructor(
+    settings: RemoteControlSettings,
+    bridge: RemoteControlBridge,
+    options: RemoteControlServerOptions = {}
+  ) {
     this.settings = {
       ...settings,
       port: clampRemotePort(settings.port),
     }
     this.bridge = bridge
-    this.staticRoot = resolveStaticRoot()
+    this.staticRoot = options.staticRoot ?? resolveStaticRoot()
+    this.host = options.host ?? '0.0.0.0'
   }
 
   getStatus(): RemoteControlRuntimeStatus {
@@ -143,7 +160,7 @@ export class RemoteControlServer {
 
     await new Promise<void>((resolve, reject) => {
       server.once('error', reject)
-      server.listen(this.settings.port, '0.0.0.0', () => resolve())
+      server.listen(this.settings.port, this.host, () => resolve())
     })
 
     const wss = new WebSocketServer({ server })

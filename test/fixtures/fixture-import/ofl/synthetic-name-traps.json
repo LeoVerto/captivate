@@ -1,0 +1,49 @@
+{
+  "$schema": "https://raw.githubusercontent.com/OpenLightingProject/open-fixture-library/master/schemas/fixture.json",
+  "name": "Synthetic Name Traps",
+  "categories": ["Other"],
+  "meta": {
+    "authors": ["Captivate test corpus"],
+    "createDate": "2026-11-29",
+    "lastModifyDate": "2026-11-29"
+  },
+  "availableChannels": {
+    "Expansion": {
+      "capability": { "type": "Generic", "comment": "Expansion module control" }
+    },
+    "Predefined programs": {
+      "capabilities": [
+        { "dmxRange": [0, 9], "type": "NoFunction" },
+        { "dmxRange": [10, 255], "type": "Effect", "effectName": "Program 1..n" }
+      ]
+    },
+    "Mauve": {
+      "capability": { "type": "Generic", "comment": "Mauve scene select" }
+    },
+    "Shutter/Strobe": {
+      "capabilities": [
+        { "dmxRange": [0, 9], "type": "ShutterStrobe", "shutterEffect": "Open" },
+        { "dmxRange": [10, 255], "type": "ShutterStrobe", "shutterEffect": "Strobe", "speedStart": "1Hz", "speedEnd": "25Hz" }
+      ]
+    },
+    "Speed": {
+      "capability": { "type": "Speed", "speedStart": "slow", "speedEnd": "fast" }
+    },
+    "Master Dimmer": {
+      "capability": { "type": "Intensity" }
+    }
+  },
+  "modes": [
+    {
+      "name": "Default",
+      "channels": [
+        "Master Dimmer",
+        "Expansion",
+        "Predefined programs",
+        "Mauve",
+        "Shutter/Strobe",
+        "Speed"
+      ]
+    }
+  ]
+}

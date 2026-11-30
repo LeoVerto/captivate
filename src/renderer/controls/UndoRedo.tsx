@@ -56,10 +56,10 @@ export default function UndoRedo() {
 
   return (
     <Root>
-      <IconButton disabled={!canUndo} onClick={onUndo(group)} size="small" sx={statusBarMuiIconButtonSx}>
+      <IconButton aria-label="Undo" disabled={!canUndo} onClick={onUndo(group)} size="small" sx={statusBarMuiIconButtonSx}>
         <UndoIcon fontSize="small" />
       </IconButton>
-      <IconButton disabled={!canRedo} onClick={onRedo(group)} size="small" sx={statusBarMuiIconButtonSx}>
+      <IconButton aria-label="Redo" disabled={!canRedo} onClick={onRedo(group)} size="small" sx={statusBarMuiIconButtonSx}>
         <RedoIcon fontSize="small" />
       </IconButton>
     </Root>

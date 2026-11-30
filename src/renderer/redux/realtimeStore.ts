@@ -96,15 +96,21 @@ export const realtimeContext = React.createContext<
   ReactReduxContextValue<any, AnyAction> | null
 >(null)
 
-export const realtimeStore = configureStore({
-  reducer: realtimeStoreReducer,
-  middleware: (getDefaultMiddleware) =>
-    getDefaultMiddleware({
-      serializableCheck: false,
-      immutableCheck: false,
-    }),
-  devTools: { name: 'Realtime Store' },
-})
+/** Builds a realtime store; the app uses the `realtimeStore` singleton, tests build fresh ones. */
+export function createRealtimeStore(preloadedState?: RealtimeState) {
+  return configureStore({
+    reducer: realtimeStoreReducer,
+    preloadedState,
+    middleware: (getDefaultMiddleware) =>
+      getDefaultMiddleware({
+        serializableCheck: false,
+        immutableCheck: false,
+      }),
+    devTools: { name: 'Realtime Store' },
+  })
+}
+
+export const realtimeStore = createRealtimeStore()
 
 export type RealtimeStore = typeof realtimeStore
 export type RealtimeDispatch = typeof realtimeStore.dispatch

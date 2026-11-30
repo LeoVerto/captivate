@@ -57,20 +57,22 @@ function shouldPreserveLocalDeviceLearnState(): boolean {
   return page !== 'Video' && page !== 'VideoViewport' && page !== 'Streaming'
 }
 
-const baseReducer = combineReducers({
-  dmx: undoable(dmxReducer, {
-    undoType: undoActionTypes.dmx.undo,
-    redoType: undoActionTypes.dmx.redo,
-  }),
-  gui: guiReducer,
-  control: undoable(controlReducer, {
-    undoType: undoActionTypes.control.undo,
-    redoType: undoActionTypes.control.redo,
-  }),
-  mixer: mixerReducer,
-})
+function createBaseReducer() {
+  return combineReducers({
+    dmx: undoable(dmxReducer, {
+      undoType: undoActionTypes.dmx.undo,
+      redoType: undoActionTypes.dmx.redo,
+    }),
+    gui: guiReducer,
+    control: undoable(controlReducer, {
+      undoType: undoActionTypes.control.undo,
+      redoType: undoActionTypes.control.redo,
+    }),
+    mixer: mixerReducer,
+  })
+}
 
-export type ReduxState = ReturnType<typeof baseReducer>
+export type ReduxState = ReturnType<ReturnType<typeof createBaseReducer>>
 
 const APPLY_SAVE = 'apply-save'
 const RESET_STATE = 'reset-state'
@@ -236,127 +238,140 @@ function initUndoState<State>(present: State): StateWithHistory<State> {
   }
 }
 
-const rootReducer: Reducer<ReduxState, PayloadAction<any>> = (
-  state,
-  action
-) => {
-  if (state === undefined) return baseReducer(state, action)
-  if (action.type === RESET_STATE) {
-    const cleanState: CleanReduxState = action.payload
-    fixState(cleanState)
-    return {
-      dmx: initUndoState(cleanState.dmx),
-      gui: sanitizeGuiTransientState(cleanState.gui),
-      control: initUndoState(cleanState.control),
-      mixer: cleanState.mixer,
-    }
-  } else if (action.type === RESET_REMOTE_STATE) {
-    const cleanState: CleanReduxState = action.payload
-    fixState(cleanState)
-    const localDevice = state.control.present.device
-    if (
-      shouldPreserveLocalDeviceLearnState() &&
-      (localDevice.keyboardListening !== undefined ||
-        localDevice.listening !== undefined ||
-        localDevice.keyboardLearnMode === true ||
-        localDevice.midiOutLearnMode === true ||
-        localDevice.isEditing === true)
-    ) {
-      cleanState.control.device = {
-        ...cleanState.control.device,
-        keyboardListening: localDevice.keyboardListening,
-        listening: localDevice.listening,
-        keyboardLearnMode: localDevice.keyboardLearnMode,
-        midiOutLearnMode: localDevice.midiOutLearnMode,
-        isEditing: localDevice.isEditing,
+/**
+ * Builds the root reducer with its own undo histories. redux-undo caches the
+ * first state its reducer sees as a module-level `initialState`, so sharing one
+ * `undoable()` instance across stores made every later `createReduxStore()`
+ * start from an earlier store's project. One reducer per store keeps stores
+ * independent; the app's singleton store behaves as before.
+ */
+function createRootReducer(): Reducer<ReduxState, PayloadAction<any>> {
+  const baseReducer = createBaseReducer()
+  return (state, action) => {
+    if (state === undefined) return baseReducer(state, action)
+    if (action.type === RESET_STATE) {
+      const cleanState: CleanReduxState = action.payload
+      fixState(cleanState)
+      return {
+        dmx: initUndoState(cleanState.dmx),
+        gui: sanitizeGuiTransientState(cleanState.gui),
+        control: initUndoState(cleanState.control),
+        mixer: cleanState.mixer,
+      }
+    } else if (action.type === RESET_REMOTE_STATE) {
+      const cleanState: CleanReduxState = action.payload
+      fixState(cleanState)
+      const localDevice = state.control.present.device
+      if (
+        shouldPreserveLocalDeviceLearnState() &&
+        (localDevice.keyboardListening !== undefined ||
+          localDevice.listening !== undefined ||
+          localDevice.keyboardLearnMode === true ||
+          localDevice.midiOutLearnMode === true ||
+          localDevice.isEditing === true)
+      ) {
+        cleanState.control.device = {
+          ...cleanState.control.device,
+          keyboardListening: localDevice.keyboardListening,
+          listening: localDevice.listening,
+          keyboardLearnMode: localDevice.keyboardLearnMode,
+          midiOutLearnMode: localDevice.midiOutLearnMode,
+          isEditing: localDevice.isEditing,
+        }
+      }
+      const localGui = state.gui
+      return {
+        dmx: initUndoState(cleanState.dmx),
+        gui: {
+          ...sanitizeGuiTransientState(cleanState.gui),
+          // Connection lists are owned by the main process (IPC), not peer renderers.
+          dmx: localGui.dmx,
+          midi: localGui.midi,
+          midiOut: localGui.midiOut,
+          osc: localGui.osc,
+          proDj: localGui.proDj,
+          activePage: localGui.activePage,
+          // The popout owns this toggle. The main window often still has it off,
+          // and copying that across was switching the visualizer off on its own.
+          videoEnabled: localGui.videoEnabled,
+          connectionMenu: localGui.connectionMenu,
+          saving: localGui.saving,
+          loading: localGui.loading,
+          newProjectDialog: localGui.newProjectDialog,
+          moverCalibrationOverride: localGui.moverCalibrationOverride,
+          colorMapCalibrationOverride: localGui.colorMapCalibrationOverride,
+          goboMapCalibrationOverride: localGui.goboMapCalibrationOverride,
+          prismMapCalibrationOverride: localGui.prismMapCalibrationOverride,
+          statusLogOpen: localGui.statusLogOpen,
+          appDialog: localGui.appDialog,
+          aboutOpen: localGui.aboutOpen,
+          settingsOpen: localGui.settingsOpen,
+          sceneGenerationWizardOpen: false,
+          interactiveTourActive: false,
+          appSettingsLoaded: localGui.appSettingsLoaded === true,
+          appSettings: normalizeAppSettings(
+            localGui.appSettings ?? cleanState.gui?.appSettings
+          ),
+          atmosManualTriggerNonceByFixtureId: {},
+        },
+        control: initUndoState(cleanState.control),
+        mixer: cleanState.mixer,
+      }
+    } else if (action.type === RESET_UNIVERSE) {
+      const us: DmxState = action.payload
+      return {
+        ...state,
+        dmx: {
+          ...state.dmx,
+          present: us,
+        },
+      }
+    } else if (action.type === RESET_CONTROL) {
+      const cs: ControlState = action.payload
+      fixDeviceState(cs.device)
+      return {
+        ...state,
+        control: initUndoState(cs),
+      }
+    } else if (action.type === APPLY_SAVE) {
+      const info: SaveInfo = action.payload
+      const cleanState = mergeProjectSave(state, info)
+      return {
+        ...state,
+        dmx: initUndoState(cleanState.dmx),
+        control: initUndoState(cleanState.control),
+        gui: {
+          ...cleanState.gui,
+          dmx: state.gui.dmx,
+          midi: state.gui.midi,
+          midiOut: state.gui.midiOut,
+          osc: state.gui.osc,
+          proDj: state.gui.proDj,
+          appSettings: state.gui.appSettings,
+          projectWorkspace: state.gui.projectWorkspace,
+        },
+        mixer: cleanState.mixer,
       }
     }
-    const localGui = state.gui
-    return {
-      dmx: initUndoState(cleanState.dmx),
-      gui: {
-        ...sanitizeGuiTransientState(cleanState.gui),
-        // Connection lists are owned by the main process (IPC), not peer renderers.
-        dmx: localGui.dmx,
-        midi: localGui.midi,
-        midiOut: localGui.midiOut,
-        osc: localGui.osc,
-        proDj: localGui.proDj,
-        activePage: localGui.activePage,
-        // The popout owns this toggle. The main window often still has it off,
-        // and copying that across was switching the visualizer off on its own.
-        videoEnabled: localGui.videoEnabled,
-        connectionMenu: localGui.connectionMenu,
-        saving: localGui.saving,
-        loading: localGui.loading,
-        newProjectDialog: localGui.newProjectDialog,
-        moverCalibrationOverride: localGui.moverCalibrationOverride,
-        colorMapCalibrationOverride: localGui.colorMapCalibrationOverride,
-        goboMapCalibrationOverride: localGui.goboMapCalibrationOverride,
-        prismMapCalibrationOverride: localGui.prismMapCalibrationOverride,
-        statusLogOpen: localGui.statusLogOpen,
-        appDialog: localGui.appDialog,
-        aboutOpen: localGui.aboutOpen,
-        settingsOpen: localGui.settingsOpen,
-        sceneGenerationWizardOpen: false,
-        interactiveTourActive: false,
-        appSettingsLoaded: localGui.appSettingsLoaded === true,
-        appSettings: normalizeAppSettings(
-          localGui.appSettings ?? cleanState.gui?.appSettings
-        ),
-        atmosManualTriggerNonceByFixtureId: {},
-      },
-      control: initUndoState(cleanState.control),
-      mixer: cleanState.mixer,
-    }
-  } else if (action.type === RESET_UNIVERSE) {
-    const us: DmxState = action.payload
-    return {
-      ...state,
-      dmx: {
-        ...state.dmx,
-        present: us,
-      },
-    }
-  } else if (action.type === RESET_CONTROL) {
-    const cs: ControlState = action.payload
-    fixDeviceState(cs.device)
-    return {
-      ...state,
-      control: initUndoState(cs),
-    }
-  } else if (action.type === APPLY_SAVE) {
-    const info: SaveInfo = action.payload
-    const cleanState = mergeProjectSave(state, info)
-    return {
-      ...state,
-      dmx: initUndoState(cleanState.dmx),
-      control: initUndoState(cleanState.control),
-      gui: {
-        ...cleanState.gui,
-        dmx: state.gui.dmx,
-        midi: state.gui.midi,
-        midiOut: state.gui.midiOut,
-        osc: state.gui.osc,
-        proDj: state.gui.proDj,
-        appSettings: state.gui.appSettings,
-        projectWorkspace: state.gui.projectWorkspace,
-      },
-      mixer: cleanState.mixer,
-    }
+    return baseReducer(state, action)
   }
-  return baseReducer(state, action)
 }
 
-export const store = configureStore({
-  reducer: rootReducer,
-  middleware: (getDefaultMiddleware) =>
-    getDefaultMiddleware({
-      serializableCheck: false,
-      immutableCheck: false,
-    }).concat(projectPersistenceMiddleware),
-  devTools: { name: 'UI Store' },
-})
+/** Builds a UI store; the app uses the `store` singleton, tests build fresh ones. */
+export function createReduxStore(preloadedState?: ReduxState) {
+  return configureStore({
+    reducer: createRootReducer(),
+    preloadedState,
+    middleware: (getDefaultMiddleware) =>
+      getDefaultMiddleware({
+        serializableCheck: false,
+        immutableCheck: false,
+      }).concat(projectPersistenceMiddleware),
+    devTools: { name: 'UI Store' },
+  })
+}
+
+export const store = createReduxStore()
 
 export type ReduxStore = typeof store
 export type ReduxDispatch = typeof store.dispatch

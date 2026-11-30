@@ -15,11 +15,13 @@ import {
 import {
   RemoteControlBridge,
   RemoteControlServer,
+  type RemoteControlServerOptions,
 } from './remoteControlServer'
 
 let server: RemoteControlServer | null = null
 let settings: RemoteControlSettings = defaultRemoteControlSettings()
 let ipcBridge: RemoteControlBridge | null = null
+let serverOptions: RemoteControlServerOptions = {}
 
 function createBridge(): RemoteControlBridge {
   return {
@@ -31,6 +33,16 @@ function createBridge(): RemoteControlBridge {
     },
     getControlState: () => ipcBridge?.getControlState() ?? null,
   }
+}
+
+/**
+ * Test seam: options for servers created after this call (bind host, static
+ * root). Production never calls it and gets the RemoteControlServer defaults.
+ */
+export function setRemoteControlServerOptions(
+  options: RemoteControlServerOptions
+): void {
+  serverOptions = { ...options }
 }
 
 export function setRemoteControlIpcBridge(bridge: RemoteControlBridge): void {
@@ -71,7 +83,7 @@ export async function applyRemoteControlSettings(
     return getRemoteControlStatus()
   }
   if (!server) {
-    server = new RemoteControlServer(settings, createBridge())
+    server = new RemoteControlServer(settings, createBridge(), serverOptions)
   } else {
     server.updateSettings(settings)
   }

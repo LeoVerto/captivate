@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>Captivate test corpus</Name>
+  <Version>1.0</Version>
+  <Author>Captivate</Author>
+ </Creator>
+ <Manufacturer>Synthetic</Manufacturer>
+ <Model>Preset Mover</Model>
+ <Type>Moving Head</Type>
+ <Channel Name="Pan" Preset="PositionPan"/>
+ <Channel Name="Pan fine" Preset="PositionPanFine"/>
+ <Channel Name="Tilt" Preset="PositionTilt"/>
+ <Channel Name="Tilt fine" Preset="PositionTiltFine"/>
+ <Channel Name="Pan/Tilt Speed" Preset="SpeedPanTiltFastSlow"/>
+ <Channel Name="Dimmer" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Dimmer fine" Preset="IntensityMasterDimmerFine"/>
+ <Channel Name="Shutter/Strobe" Preset="ShutterStrobeSlowFast"/>
+ <Channel Name="Color Wheel" Preset="ColorWheel">
+  <Capability Min="0" Max="19" Preset="ColorMacro" Res1="#ffffff">Open</Capability>
+  <Capability Min="20" Max="39" Preset="ColorMacro" Res1="#ff0000">Red</Capability>
+  <Capability Min="40" Max="79" Preset="ColorMacro" Res1="#ff8000">Orange</Capability>
+  <Capability Min="80" Max="99" Preset="ColorMacro" Res1="#0000ff">Blue</Capability>
+  <Capability Min="100" Max="119" Preset="ColorMacro" Res1="#00ff00">Green</Capability>
+  <Capability Min="120" Max="139" Preset="ColorMacro" Res1="#ffffff">White</Capability>
+  <Capability Min="140" Max="159" Preset="ColorMacro" Res1="#ffbf00">Amber</Capability>
+  <Capability Min="160" Max="255">Rainbow</Capability>
+ </Channel>
+ <Channel Name="Gobo Wheel" Preset="GoboWheel">
+  <Capability Min="0" Max="31">Open</Capability>
+  <Capability Min="32" Max="63">Dots</Capability>
+  <Capability Min="64" Max="95">Stars</Capability>
+  <Capability Min="96" Max="127">Breakup</Capability>
+ </Channel>
+ <Channel Name="Focus" Preset="BeamFocusNearFar"/>
+ <Channel Name="Reserved" Preset="NoFunction"/>
+ <Mode Name="16bit">
+  <Channel Number="0">Pan</Channel>
+  <Channel Number="1">Pan fine</Channel>
+  <Channel Number="2">Tilt</Channel>
+  <Channel Number="3">Tilt fine</Channel>
+  <Channel Number="4">Pan/Tilt Speed</Channel>
+  <Channel Number="5">Dimmer</Channel>
+  <Channel Number="6">Dimmer fine</Channel>
+  <Channel Number="7">Shutter/Strobe</Channel>
+  <Channel Number="8">Color Wheel</Channel>
+  <Channel Number="9">Gobo Wheel</Channel>
+  <Channel Number="10">Focus</Channel>
+  <Channel Number="11">Reserved</Channel>
+  <Physical>
+   <Bulb Type="LED" Lumens="0" ColourTemperature="0"/>
+   <Dimensions Weight="9" Width="300" Height="400" Depth="250"/>
+   <Lens Name="Other" DegreesMin="10" DegreesMax="10"/>
+   <Focus Type="Head" PanMax="540" TiltMax="270"/>
+   <Technical PowerConsumption="100" DmxConnector="3-pin"/>
+  </Physical>
+ </Mode>
+ <Mode Name="8bit">
+  <Channel Number="0">Dimmer</Channel>
+  <Channel Number="1">Shutter/Strobe</Channel>
+  <Channel Number="2">Pan</Channel>
+  <Channel Number="3">Tilt</Channel>
+  <Channel Number="4">Color Wheel</Channel>
+  <Channel Number="5">Gobo Wheel</Channel>
+  <Channel Number="6">Pan/Tilt Speed</Channel>
+  <Channel Number="7">Focus</Channel>
+ </Mode>
+</FixtureDefinition>

@@ -22,6 +22,8 @@ interface Config {
   onUpdate: (status: UpdatePayload) => void
   onMessage: (message: MessagePayload) => void
   getSettings: () => OscListenSettings
+  /** Listen address. Default '0.0.0.0' (all interfaces); tests bind a loopback address. */
+  bindAddress?: string
 }
 
 let maintainInterval: ReturnType<typeof setInterval> | null = null
@@ -194,7 +196,7 @@ function updateSocket(config: Config) {
   })
 
   try {
-    next.bind(port, '0.0.0.0', () => {
+    next.bind(port, config.bindAddress ?? '0.0.0.0', () => {
       if (socket !== next) return
       boundPort = port
       publish(config, {

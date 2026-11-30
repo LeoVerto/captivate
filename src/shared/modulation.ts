@@ -806,7 +806,7 @@ interface AudioLfoRuntimeState {
   bandPostInitialized: boolean
 }
 
-const audioLfoState = new WeakMap<Lfo, AudioLfoRuntimeState>()
+let audioLfoState = new WeakMap<Lfo, AudioLfoRuntimeState>()
 /**
  * Stable across `cloneLfo()` copies (used by engine + UI).
  * Keys: `modulatorIndex` or `modulatorIndex:splitIndex` so per-split intermod
@@ -1096,4 +1096,13 @@ function getOutputParam(
       }
     }, baseParam)
   )
+}
+
+/**
+ * @internal Test helper: audio-LFO envelope state lives in module-level
+ * containers, so tests clear it between cases.
+ */
+export function __resetModulationStateForTest(): void {
+  audioLfoStateByKey.clear()
+  audioLfoState = new WeakMap<Lfo, AudioLfoRuntimeState>()
 }

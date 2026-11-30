@@ -19,6 +19,64 @@ permissions:
   contents: write
 
 jobs:
+  # Unit + integration tests (Vitest). Independent of the packaging matrix.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Read-only: this job only checks out, tests and uploads an artifact.
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out Git repository
+        uses: actions/checkout@v4
+      - name: Checkout submodules
+        run: git submodule update --init --recursive
+      - name: Pull Git LFS
+        run: git lfs pull
+      - name: Install Linux dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y \
+            libasound2-dev \
+            libx11-dev \
+            libgl1-mesa-dev \
+            libglu1-mesa-dev \
+            libudev-dev \
+            libusb-1.0-0-dev \
+            pkg-config \
+            build-essential
+      - name: Install Node.js and NPM
+        uses: actions/setup-node@v4
+        with:
+          node-version: 25.9.0
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: npm install
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm install
+      - name: Ensure Node.js types resolve for node-link
+        shell: bash
+        run: |
+          test -d node_modules/@types/node || (echo "Missing @types/node at repo root" && exit 1)
+          mkdir -p release/app/node-link/node_modules/@types
+          cp -R node_modules/@types/node release/app/node-link/node_modules/@types/node
+      - name: Typecheck
+        run: npm run typecheck:all
+      # One run of every project, with v8 coverage.
+      - name: Unit + integration tests (with coverage)
+        run: npm run test:coverage
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
+          if-no-files-found: warn
+
   build:
     runs-on: ${{ matrix.os }}
 

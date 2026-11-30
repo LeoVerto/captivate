@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE FixtureDefinition>
+<FixtureDefinition xmlns="http://www.qlcplus.org/FixtureDefinition">
+ <Creator>
+  <Name>Q Light Controller Plus</Name>
+  <Version>4.12.3</Version>
+  <Author>Captivate test corpus</Author>
+ </Creator>
+ <Manufacturer>Synthetic</Manufacturer>
+ <Model>Heads And Traps</Model>
+ <Type>LED Bar (Pixels)</Type>
+ <Channel Name="Master" Preset="IntensityMasterDimmer"/>
+ <Channel Name="Red 1" Preset="IntensityRed"/>
+ <Channel Name="Green 1" Preset="IntensityGreen"/>
+ <Channel Name="Blue 1" Preset="IntensityBlue"/>
+ <Channel Name="Red 2" Preset="IntensityRed"/>
+ <Channel Name="Green 2" Preset="IntensityGreen"/>
+ <Channel Name="Blue 2" Preset="IntensityBlue"/>
+ <Channel Name="Expansion" Preset="Custom"/>
+ <Channel Name="Predefined programs">
+  <Group Byte="0">Effect</Group>
+  <Capability Min="0" Max="255">Programs</Capability>
+ </Channel>
+ <Channel Name="Mauve" Preset="Custom"/>
+ <Channel Name="Speed" Preset="SpeedPanTiltSlowFast"/>
+ <Channel Name="Strobe" Preset="ShutterStrobeFastSlow"/>
+ <Channel Name="UV" Preset="IntensityUV"/>
+ <Channel Name="Amber" Preset="IntensityAmber"/>
+ <Mode Name="Two heads">
+  <Channel Number="0">Master</Channel>
+  <Channel Number="1">Red 1</Channel>
+  <Channel Number="2">Green 1</Channel>
+  <Channel Number="3">Blue 1</Channel>
+  <Channel Number="4">Red 2</Channel>
+  <Channel Number="5">Green 2</Channel>
+  <Channel Number="6">Blue 2</Channel>
+  <Channel Number="7">Expansion</Channel>
+  <Channel Number="8">Predefined programs</Channel>
+  <Channel Number="9">Mauve</Channel>
+  <Channel Number="10">Speed</Channel>
+  <Channel Number="11">Strobe</Channel>
+  <Channel Number="12">UV</Channel>
+  <Channel Number="13">Amber</Channel>
+  <Head>
+   <Channel>1</Channel>
+   <Channel>2</Channel>
+   <Channel>3</Channel>
+  </Head>
+  <Head>
+   <Channel>4</Channel>
+   <Channel>5</Channel>
+   <Channel>6</Channel>
+  </Head>
+ </Mode>
+</FixtureDefinition>

@@ -3,6 +3,8 @@ import GlobalStyle from './GlobalStyle'
 import App from './App'
 import AppThemeShell from './AppThemeShell'
 import { Provider } from 'react-redux'
+import { shouldForwardActionToPrimary as shouldForwardActionToPrimaryPure } from './redux/actionRouting'
+import { createControlStatePublishScheduler } from './redux/controlStatePublishScheduler'
 import {
   store,
   getCleanReduxState,
@@ -159,90 +161,13 @@ function scheduleRemoteStateApply() {
   _pendingRemoteStateRaf = requestAnimationFrame(flushPendingRemoteState)
 }
 
-const LOCAL_ONLY_ACTION_TYPES = new Set<string>([
-  'gui/setActivePage',
-  'gui/setConnectionsMenu',
-  'gui/setMidi',
-  'gui/setMidiOut',
-  'gui/setDmx',
-  'gui/setSaving',
-  'gui/setLoading',
-  'gui/setNewProjectDialog',
-  'gui/toggleLedEnabled',
-  'gui/toggleVideoEnabled',
-  'gui/setMoverCalibrationOverride',
-  'gui/clearMoverCalibrationOverride',
-  'gui/setColorMapCalibrationOverride',
-  'gui/clearColorMapCalibrationOverride',
-  'gui/setGoboMapCalibrationOverride',
-  'gui/clearGoboMapCalibrationOverride',
-  'gui/setPrismMapCalibrationOverride',
-  'gui/clearPrismMapCalibrationOverride',
-  'gui/pushStatusMessage',
-  'gui/clearStatusMessages',
-  'gui/setStatusLogOpen',
-  'gui/showAppDialog',
-  'gui/hideAppDialog',
-  'gui/setAboutOpen',
-  'gui/clearAtmosManualTriggers',
-  'gui/setLedSidebarEnabled',
-  'reset-state',
-  'reset-remote-state',
-  'reset-universe',
-  'reset-control',
-  'apply-save',
-])
-
-const SHARED_GUI_ACTION_TYPES = new Set<string>([
-  'gui/setBlackout',
-  'gui/setFxtrDepthOn',
-  'gui/fireAtmosManualTrigger',
-])
-
-const SHARED_MIXER_ACTION_TYPES = new Set<string>([
-  'mixer/setPageIndex',
-  'mixer/setChannelsPerPage',
-  'mixer/setActiveMixerUniverse',
-  'mixer/setOverwrite',
-  'mixer/clearOverwrites',
-  'mixer/setMixerShowAllChannels',
-])
-
-/** Publish to the engine on the next frame — no debounce — so live controls hit DMX immediately. */
-const IMMEDIATE_DMX_PUBLISH_ACTION_TYPES = new Set<string>([
-  ...SHARED_GUI_ACTION_TYPES,
-  ...SHARED_MIXER_ACTION_TYPES,
-  'gui/setMoverCalibrationOverride',
-  'gui/clearMoverCalibrationOverride',
-  'gui/setColorMapCalibrationOverride',
-  'gui/clearColorMapCalibrationOverride',
-])
-
-function controlPublishAffectsLiveDmx(actionType: string | null): boolean {
-  if (actionType === null) {
-    return false
-  }
-  if (actionType.startsWith('control/')) {
-    return true
-  }
-  return IMMEDIATE_DMX_PUBLISH_ACTION_TYPES.has(actionType)
-}
-
 let _lastDispatchActionType: string | null = null
 
 function shouldForwardActionToPrimary(action: unknown) {
-  if (isPrimaryWindow) return false
-  if (_isApplyingRemoteDispatch) return false
-  if (!action || typeof action !== 'object') return false
-  const type = (action as { type?: unknown }).type
-  if (typeof type !== 'string' || type.length <= 0) return false
-  if (type.startsWith('@@')) return false
-  if (LOCAL_ONLY_ACTION_TYPES.has(type)) return false
-  if (type.startsWith('dmx/')) return true
-  if (type.startsWith('scenes/')) return true
-  if (SHARED_GUI_ACTION_TYPES.has(type)) return true
-  if (SHARED_MIXER_ACTION_TYPES.has(type)) return true
-  return false
+  return shouldForwardActionToPrimaryPure(action, {
+    isPrimaryWindow,
+    isApplyingRemoteDispatch: _isApplyingRemoteDispatch,
+  })
 }
 
 const rawDispatch = store.dispatch.bind(store)
@@ -998,14 +923,7 @@ window.addEventListener('beforeunload', () => {
   stopTelemetryFrameLoop()
   stopDmxMixerOutputSync()
   stopBeatMeterEngineSync()
-  if (_pendingControlStatePublishRaf !== null) {
-    cancelAnimationFrame(_pendingControlStatePublishRaf)
-    _pendingControlStatePublishRaf = null
-  }
-  if (_controlStatePublishDebounceTimer !== null) {
-    clearTimeout(_controlStatePublishDebounceTimer)
-    _controlStatePublishDebounceTimer = null
-  }
+  _controlStatePublishScheduler.cancelPending()
   publishControlStateIfChanged()
   closeAllAppDialogs(false)
   store.dispatch(setConnectionsMenu(false))
@@ -1022,18 +940,7 @@ window.addEventListener('beforeunload', () => {
   _telemetry.stop()
 })
 
-let _pendingControlStatePublishRaf: number | null = null
-let _immediateControlStatePublishQueued = false
-let _controlStatePublishDebounceTimer: ReturnType<typeof setTimeout> | null =
-  null
-const CONTROL_STATE_PUBLISH_DEBOUNCE_MS = 64
-
-function publishControlStateIfChanged() {
-  _pendingControlStatePublishRaf = null
-  if (_controlStatePublishDebounceTimer !== null) {
-    clearTimeout(_controlStatePublishDebounceTimer)
-    _controlStatePublishDebounceTimer = null
-  }
+function publishControlStateNow() {
   if (_isApplyingRemoteState || !_canPublishControlState) {
     return
   }
@@ -1046,33 +953,16 @@ function publishControlStateIfChanged() {
   send_control_state(cleanState)
 }
 
+const _controlStatePublishScheduler = createControlStatePublishScheduler({
+  publishIfChanged: publishControlStateNow,
+})
+
+function publishControlStateIfChanged() {
+  _controlStatePublishScheduler.publish()
+}
+
 function scheduleControlStatePublish() {
-  const immediate = controlPublishAffectsLiveDmx(_lastDispatchActionType)
-  if (_controlStatePublishDebounceTimer !== null) {
-    clearTimeout(_controlStatePublishDebounceTimer)
-    _controlStatePublishDebounceTimer = null
-  }
-
-  if (immediate) {
-    if (!_immediateControlStatePublishQueued) {
-      _immediateControlStatePublishQueued = true
-      queueMicrotask(() => {
-        _immediateControlStatePublishQueued = false
-        publishControlStateIfChanged()
-      })
-    }
-    return
-  }
-
-  _controlStatePublishDebounceTimer = setTimeout(() => {
-    _controlStatePublishDebounceTimer = null
-    if (_pendingControlStatePublishRaf !== null) {
-      return
-    }
-    _pendingControlStatePublishRaf = requestAnimationFrame(
-      publishControlStateIfChanged
-    )
-  }, CONTROL_STATE_PUBLISH_DEBOUNCE_MS)
+  _controlStatePublishScheduler.schedule(_lastDispatchActionType)
 }
 
 store.subscribe(() => {

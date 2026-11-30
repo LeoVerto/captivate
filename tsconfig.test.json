@@ -1,0 +1,32 @@
+{
+  // Typechecks test code: colocated src/**/*.test.ts(x) and test/** (fakes,
+  // helpers, fixtures, integration). Same module
+  // settings as tsconfig.json so src/ files pulled in through imports are
+  // checked exactly like production.
+  // Run via `npm run typecheck:test` (part of `npm run typecheck:all`).
+  //
+  // Note: type resolution does NOT know about the Vitest aliases. Inside tests,
+  // import fake-only helpers (ipcMain.invoke, midiFake, FakeWebContents, ...)
+  // from 'test/fakes', not from 'electron' / 'midi'.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "lib": ["dom", "dom.iterable", "es2022"],
+    "target": "es2022",
+    "types": ["node"]
+  },
+  "include": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/types/**/*.d.ts",
+    // Ambient `declare module '*.db' | '*.frag' | '*.css' | ...` for the
+    // raw/style/asset imports (tsconfig.json picks this up via its default
+    // include); tests need no triple-slash reference.
+    "assets/assets.d.ts",
+    "test/**/*.ts",
+    "test/**/*.tsx"
+  ],
+  "exclude": ["node_modules", "src/node_modules", "coverage"]
+}

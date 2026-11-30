@@ -62,6 +62,31 @@ interface IfaceInfo {
   macText: string
 }
 
+/** Where Pro DJ Link listens and announces. Defaults are the real network. */
+interface ProDjLinkNetwork {
+  bindAddress: string
+  networkInterfaces: () => NodeJS.Dict<os.NetworkInterfaceInfo[]>
+  limitedBroadcastAddress: string
+}
+
+const defaultNetwork: ProDjLinkNetwork = {
+  bindAddress: '0.0.0.0',
+  networkInterfaces: () => os.networkInterfaces(),
+  limitedBroadcastAddress: '255.255.255.255',
+}
+
+let network: ProDjLinkNetwork = defaultNetwork
+
+/**
+ * Test seam: bind a loopback address, inject the interface list and redirect
+ * the limited-broadcast announce. `null` restores the defaults.
+ */
+export function setProDjLinkNetworkForTests(
+  patch: Partial<ProDjLinkNetwork> | null
+): void {
+  network = patch === null ? defaultNetwork : { ...defaultNetwork, ...patch }
+}
+
 const DEVICE_STALE_MS = 10000
 const STATUS_FRESH_MS = 2000
 const ANNOUNCE_MS = 1500
@@ -221,7 +246,7 @@ function bindSocket(
       /* ignore malformed datagrams */
     }
   })
-  socket.bind({ port, address: '0.0.0.0', exclusive: false }, () => {
+  socket.bind({ port, address: network.bindAddress, exclusive: false }, () => {
     onListening?.()
   })
   return socket
@@ -487,7 +512,10 @@ function sendAnnounce() {
   iface = current
   ownMac = current.macText
   const packet = makeAnnouncePacket(virtualId, current)
-  const targets = new Set<string>(['255.255.255.255', broadcastOf(current)])
+  const targets = new Set<string>([
+    network.limitedBroadcastAddress,
+    broadcastOf(current),
+  ])
   for (const device of devices.values()) {
     if (device.ip) targets.add(device.ip)
   }
@@ -536,7 +564,7 @@ function pickInterface(peerIp: string | null): IfaceInfo | null {
 
 function listInterfaces(): IfaceInfo[] {
   const found: IfaceInfo[] = []
-  const nets = os.networkInterfaces()
+  const nets = network.networkInterfaces()
   for (const entries of Object.values(nets)) {
     if (!entries) continue
     for (const entry of entries) {
